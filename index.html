@@ -25,6 +25,14 @@
   h2 { font-size: clamp(1.9rem, 4vw, 2.8rem); }
   [hidden] { display: none !important; }
 
+  /* Email gate: the page stays hidden until an invited email is entered */
+  body.locked > *:not(.gate) { display: none; }
+  body:not(.locked) > .gate { display: none; }
+  .gate { position: relative; min-height: 100vh; display: flex; align-items: center; color: #fff; background: var(--night) url(hero.jpg) center / cover no-repeat; }
+  .gate::before { content: ''; position: absolute; inset: 0; background: rgba(11,28,48,.72); }
+  .gate .wrap { position: relative; width: 100%; padding-top: 40px; padding-bottom: 40px; }
+  .gate p.lead { font-size: 1.15rem; margin-top: 18px; max-width: 30em; color: #e6eef6; }
+
   /* Hero */
   .hero { position: relative; color: #fff; background: var(--night) url(hero.jpg) center bottom / cover no-repeat; min-height: min(84vh, 760px); display: flex; align-items: flex-start; }
   .hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,28,48,.6) 0%, rgba(11,28,48,.42) 42%, rgba(11,28,48,0) 70%); }
@@ -36,7 +44,7 @@
   /* Dates question */
   .dates { background: var(--night); color: #fff; padding: 36px 0 40px; }
   .dates .note, .vote .note { color: #b9c8d9; max-width: 46em; margin-top: 8px; }
-  .who { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 6px; }
+  .who { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 8px; }
   .who input { flex: 1 1 260px; max-width: 380px; padding: 12px 14px; border-radius: 4px; border: 2px solid var(--night-line); background: var(--night-2); color: #fff; }
   .who input::placeholder { color: #7f97b1; }
   .btn { border: 0; border-radius: 4px; padding: 12px 22px; font-weight: 700; cursor: pointer; background: var(--lift); color: var(--ink); }
@@ -124,11 +132,12 @@
   .r-vote { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 18px 28px; border-top: 1px solid var(--line); }
   .r-vote b { font-family: var(--display); font-size: 1.35rem; font-weight: 800; text-transform: uppercase; line-height: 1.1; }
   .r-vote .hint { color: var(--ink-soft); font-size: .92rem; }
-  .yn { display: inline-flex; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; }
-  .yn button { border: 0; background: transparent; padding: 8px 22px; font-weight: 700; cursor: pointer; }
-  .yn button:disabled { opacity: .4; cursor: default; }
-  .yn button[aria-pressed="true"].y { background: var(--ok); color: #fff; }
-  .yn button[aria-pressed="true"].n { background: var(--piste-red); color: #fff; }
+  .scale { display: inline-flex; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; flex: none; }
+  .scale button { width: 46px; height: 40px; border: 0; border-left: 1px solid var(--line); background: transparent; font-family: var(--display); font-weight: 800; font-size: 1.25rem; cursor: pointer; }
+  .scale button:first-child { border-left: 0; }
+  .scale button:disabled { opacity: .4; cursor: default; }
+  .scale button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .legend { color: var(--ink-soft); font-size: .88rem; white-space: nowrap; }
 
   /* Compare */
   .table-scroll { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }
@@ -147,7 +156,8 @@
 
   /* Final vote */
   .vote { background: var(--night); color: #fff; border-radius: 6px; padding: clamp(20px, 4vw, 40px); scroll-margin-top: 76px; }
-  .vote .yn { border-color: var(--night-line); } .vote .yn button { color: #fff; }
+  .vote .scale { border-color: var(--night-line); } .vote .scale button { color: #fff; border-left-color: var(--night-line); }
+  .vote .scale button[aria-pressed="true"] { background: var(--lift); color: var(--ink); }
   .ballot { list-style: none; display: grid; gap: 10px; margin-top: 18px; }
   .ballot li { display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr); gap: 12px 20px; align-items: center; background: var(--night-2); border-radius: 4px; padding: 14px 16px; }
   .b-name { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 800; font-size: 1.5rem; text-transform: uppercase; line-height: 1; }
@@ -155,7 +165,7 @@
   .tally { display: flex; align-items: center; gap: 10px; }
   .tally-bar { flex: 1; height: 10px; background: #1d3a5b; border-radius: 5px; overflow: hidden; }
   .tally-bar i { display: block; height: 100%; background: var(--lift); width: 0; transition: width .3s; }
-  .tally-n { font-family: var(--display); font-weight: 800; font-size: 1.4rem; min-width: 3.4em; text-align: right; }
+  .tally-n { font-family: var(--display); font-weight: 800; font-size: 1.4rem; min-width: 3.4em; text-align: right; white-space: nowrap; }
   .vote-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 18px; }
   .vote a { color: var(--lift); }
 
@@ -181,25 +191,32 @@
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
-<body>
+<body class="locked">
+
+<div class="gate" id="gate">
+  <div class="wrap">
+    <h1><span>Vorstikate Suusareis</span><span>11.–15. märts 2027</span></h1>
+    <p class="lead">Lehe nägemiseks sisesta e-post, millele kutse said.</p>
+    <form class="who" id="gate-form" novalidate>
+      <input type="email" id="gate-email" autocomplete="email" placeholder="Sinu e-post" aria-label="Sinu e-post" required>
+      <button type="submit" class="btn" id="gate-btn">Sisene</button>
+    </form>
+    <p class="msg" id="gate-msg" role="status"></p>
+  </div>
+</div>
 
 <header class="hero" id="hero">
   <div class="wrap">
     <h1><span>Vorstikate Suusareis</span><span>11.–15. märts 2027</span></h1>
-    <p>Kolm mäepäeva, lend Tallinnast, neli kuurorti. Ütle, kas kuupäevad sobivad, ja vali kuurordid, kuhu tuleksid.</p>
+    <p>Kolm mäepäeva, lend Tallinnast, neli kuurorti. Ütle, kas kuupäevad sobivad, ja hinda kuurorte.</p>
   </div>
 </header>
 
 <section class="dates" id="kuupaevad" aria-labelledby="h-dates">
   <div class="wrap">
     <h2 id="h-dates">Kas 11.–15. märts sobib sulle?</h2>
-    <p class="note">Reis mahub nende kuupäevade sisse: olenevalt kuurordist neljapäevast pühapäevani või reedest esmaspäevani. Kuurorte saad valida siis, kui vastad „jah“ või „võib-olla“.</p>
-    <form class="who" id="who-form" novalidate>
-      <input type="email" id="email" autocomplete="email" placeholder="Sinu e-post" aria-label="Sinu e-post" required>
-      <button type="submit" class="btn" id="check-btn">Kontrolli</button>
-      <button type="button" class="btn ghost" id="switch-btn" hidden>Kasuta teist aadressi</button>
-    </form>
-    <p class="msg" id="who-msg" role="status">Sisesta e-post, millele kutse said.</p>
+    <p class="note">Reis mahub nende kuupäevade sisse: olenevalt kuurordist neljapäevast pühapäevani või reedest esmaspäevani. Kuurorte saad hinnata siis, kui vastad „jah“ või „võib-olla“.</p>
+    <p class="msg" id="who-msg" style="margin-top:14px"></p>
     <div class="answer" role="group" aria-labelledby="h-dates">
       <button type="button" data-dates="yes" aria-pressed="false" disabled>Jah</button>
       <button type="button" data-dates="maybe" aria-pressed="false" disabled>Võib-olla</button>
@@ -268,11 +285,11 @@
 
   <section id="haaletus" class="vote" aria-labelledby="h-vote">
     <h2 id="h-vote">Hääleta</h2>
-    <p class="note">Märgi „jah“ kõigile kuurortidele, kuhu oleksid nõus minema. Võidab enim jah-hääli saanud koht. Vastuseid saad hiljem muuta.</p>
+    <p class="note">Hinda iga kuurorti skaalal 1–5: kui väga sa tahaksid just sinna tulla? 1 tähendab „üldse mitte“, 5 „väga“. Võidab kõrgeima keskmise hindega koht. Hinnanguid saad hiljem muuta.</p>
     <p class="msg" id="vote-lock" style="margin-top:14px"></p>
     <ul class="ballot" id="ballot"></ul>
     <div class="vote-foot">
-      <button type="button" class="btn" id="save-btn" disabled>Salvesta hääled</button>
+      <button type="button" class="btn" id="save-btn" disabled>Salvesta hinnangud</button>
       <span class="msg" id="save-msg" role="status"></span>
       <span class="msg" id="turnout" style="margin-left:auto"></span>
     </div>
@@ -377,10 +394,10 @@
     return c;
   }
   function marker(r) { return '<span class="marker m-' + r.id + '" aria-hidden="true">' + r.rank + '</span>'; }
-  function yn(r) {
-    return '<div class="yn" role="group" aria-label="Sinu hääl: ' + r.full + '">' +
-      '<button type="button" class="y" data-r="' + r.id + '" data-v="1">Jah</button>' +
-      '<button type="button" class="n" data-r="' + r.id + '" data-v="0">Ei</button></div>';
+  function scale(r) {
+    return '<div class="scale" role="group" aria-label="Kui väga sa tahaksid tulla: ' + r.full + '">' + [1, 2, 3, 4, 5].map(function (v) {
+      return '<button type="button" data-r="' + r.id + '" data-v="' + v + '">' + v + '</button>';
+    }).join('') + '</div>';
   }
   function sorted() {
     var list = RESORTS.slice();
@@ -447,7 +464,7 @@
           '<tr class="sum big"><td>Kõik kokku</td><td>' + eur(cr.allIn) + '</td><td>' + eur(co.allIn) + '</td></tr>' +
           '<tr class="sum"><td>Grupp kokku (' + state.size + ')</td><td>' + eur(cr.allIn * state.size) + '</td><td>' + eur(co.allIn * state.size) + '</td></tr>' +
         '</tbody></table></div>' +
-        '<div class="r-vote"><b>Kas tuleksid siia?</b>' + yn(r) + '<span class="hint" data-hint></span></div>' +
+        '<div class="r-vote"><b>Kui väga sa tahaksid just siia tulla?</b>' + scale(r) + '<span class="legend">1 üldse mitte, 5 väga</span><span class="hint" data-hint></span></div>' +
         '</div></details>';
     }).join('');
     applyOpen(); syncVotes();
@@ -478,7 +495,7 @@
 
   function renderBallot() {
     $('ballot').innerHTML = RESORTS.map(function (r) {
-      return '<li><div><div class="b-name">' + marker(r) + r.name + '</div><div class="b-price">' + eur(cost(r, state.gear).allIn) + ' inimese kohta</div></div>' + yn(r) +
+      return '<li><div><div class="b-name">' + marker(r) + r.name + '</div><div class="b-price">' + eur(cost(r, state.gear).allIn) + ' inimese kohta</div></div>' + scale(r) +
         '<div class="tally"><div class="tally-bar"><i data-bar="' + r.id + '"></i></div><div class="tally-n" data-n="' + r.id + '">–</div></div></li>';
     }).join('');
     syncVotes();
@@ -489,31 +506,31 @@
     var ok = canVote();
     document.querySelectorAll('button[data-r]').forEach(function (b) {
       b.disabled = !ok;
-      b.setAttribute('aria-pressed', String(ok && voter.votes[b.dataset.r] === (b.dataset.v === '1')));
+      b.setAttribute('aria-pressed', String(ok && voter.votes[b.dataset.r] === Number(b.dataset.v)));
     });
     document.querySelectorAll('[data-dates]').forEach(function (b) {
       b.disabled = !voter.email;
       b.setAttribute('aria-pressed', String(voter.dates === b.dataset.dates));
     });
-    var lock = !voter.email || voter.dates === null ? 'Hääletamiseks vasta kõigepealt, <a href="#kuupaevad">kas kuupäevad sobivad</a>.'
-      : voter.dates === 'no' ? 'Märkisid, et kuupäevad ei sobi, seega kuurorte valima ei pea. Vastust saad <a href="#kuupaevad">muuta</a>.' : '';
+    var lock = !voter.email || voter.dates === null ? 'Hindamiseks vasta kõigepealt, <a href="#kuupaevad">kas kuupäevad sobivad</a>.'
+      : voter.dates === 'no' ? 'Märkisid, et kuupäevad ei sobi, seega kuurorte hindama ei pea. Vastust saad <a href="#kuupaevad">muuta</a>.' : '';
     $('vote-lock').innerHTML = lock; $('vote-lock').hidden = !lock;
-    var answered = RESORTS.filter(function (r) { return typeof voter.votes[r.id] === 'boolean'; }).length;
+    var answered = RESORTS.filter(function (r) { return typeof voter.votes[r.id] === 'number'; }).length;
     document.querySelectorAll('[data-hint]').forEach(function (h) {
       h.innerHTML = !ok ? (voter.dates === 'no' ? 'Kuupäevad sulle ei sobi.' : 'Vasta enne, <a href="#kuupaevad">kas kuupäevad sobivad</a>.')
-        : voter.dirty ? 'Valik on kirjas, aga salvestamata. <a href="#haaletus">Kinnita hääled lehe lõpus</a> (' + answered + '/4 vastatud).'
-        : answered === 4 ? 'Sinu hääled on salvestatud.' : 'Valik läheb kirja lehe lõpus olevasse hääletusse.';
+        : voter.dirty ? 'Hinnang on kirjas, aga salvestamata. <a href="#haaletus">Kinnita lehe lõpus</a> (' + answered + '/4 hinnatud).'
+        : answered === 4 ? 'Sinu hinnangud on salvestatud.' : 'Hinnang läheb kirja lehe lõpus olevasse hääletusse.';
     });
     $('save-btn').disabled = !(ok && answered === 4 && voter.dirty);
     var show = !!(resortResults && results);
-    var max = show ? Math.max(1, results.yes + results.maybe) : 1;
     RESORTS.forEach(function (r) {
-      var y = show ? (resortResults.resorts[r.id] || 0) : 0, bar = document.querySelector('[data-bar="' + r.id + '"]'), n = document.querySelector('[data-n="' + r.id + '"]');
-      if (bar) bar.style.width = (y / max * 100) + '%';
-      if (n) n.textContent = show ? y + ' jah' : '';
+      var res = show ? resortResults.resorts[r.id] : null, avg = res ? Number(res.avg) : 0;
+      var bar = document.querySelector('[data-bar="' + r.id + '"]'), n = document.querySelector('[data-n="' + r.id + '"]');
+      if (bar) bar.style.width = (avg / 5 * 100) + '%';
+      if (n) n.textContent = res ? avg.toLocaleString('et-EE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' / 5' : '';
     });
     document.querySelectorAll('.tally').forEach(function (t) { t.hidden = !show; });
-    $('turnout').textContent = show ? 'Hääletanud ' + resortResults.voted + ' / ' + (results.yes + results.maybe) : 'Tulemusi näed pärast oma häälte salvestamist.';
+    $('turnout').textContent = show ? 'Keskmine hinne. Hinnanud ' + resortResults.voted + ' / ' + (results.yes + results.maybe) : 'Tulemusi näed pärast oma hinnangute salvestamist.';
     if (results) {
       $('dates-tally').textContent = results.yes + ' jah, ' + results.maybe + ' võib-olla, ' + results.no + ' ei, ' +
         (results.eligible - results.yes - results.maybe - results.no) + ' vastamata';
@@ -532,21 +549,22 @@
   function recall() { try { return localStorage.getItem('skiVoteEmail'); } catch (e) { return null; } }
   function gotResults(r) { results = r; renderControls(); syncVotes(); }
 
-  function checkEmail(email, quiet) {
+  function enter(email, quiet) {
     email = (email || '').trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say('who-msg', 'Sisesta täielik e-posti aadress, näiteks nimi@näide.ee.', 'err'); return; }
-    $('check-btn').disabled = true;
-    if (!quiet) say('who-msg', 'Kontrollin…');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say('gate-msg', 'Sisesta täielik e-posti aadress, näiteks nimi@näide.ee.', 'err'); return; }
+    $('gate-btn').disabled = true;
+    say('gate-msg', 'Kontrollin…');
     rpc('voter_status', { p_email: email }).then(function (s) {
-      if (!s.allowed) { remember(null); say('who-msg', 'Seda aadressi kutsutute nimekirjas ei ole. Kontrolli kirjapilti või palu korraldajal see lisada.', 'err'); return; }
+      if (!s.allowed) { remember(null); say('gate-msg', 'Seda aadressi kutsutute nimekirjas ei ole. Kontrolli kirjapilti või palu korraldajal see lisada.', 'err'); return; }
       voter = { email: email, dates: s.dates || null, votes: s.votes || {}, dirty: false };
       resortResults = s.resort_results || null;
       remember(email);
-      $('email').value = email; $('email').readOnly = true; $('check-btn').hidden = true; $('switch-btn').hidden = false;
-      say('who-msg', voter.dates ? 'Vastad kui ' + email + '. Sinu senine vastus on märgitud.' : 'Vastad kui ' + email + '. Vali vastus.', 'good');
-      syncVotes();
-    }).catch(function () { say('who-msg', 'Kontrollimine ebaõnnestus. Kontrolli ühendust ja proovi uuesti.', 'err'); })
-      .then(function () { $('check-btn').disabled = false; });
+      $('who-msg').textContent = 'Vastad kui ' + email + '.';
+      document.body.classList.remove('locked');
+      applyOpen(); syncVotes();
+      window.dispatchEvent(new Event('hashchange')); window.dispatchEvent(new Event('scroll'));
+    }).catch(function () { say('gate-msg', quiet ? '' : 'Kontrollimine ebaõnnestus. Kontrolli ühendust ja proovi uuesti.', quiet ? '' : 'err'); })
+      .then(function () { $('gate-btn').disabled = false; });
   }
 
   function setDates(answer) {
@@ -554,7 +572,7 @@
     voter.dates = answer; syncVotes(); say('dates-msg', 'Salvestan…');
     rpc('set_dates', { p_email: voter.email, p_answer: answer }).then(function (r) {
       if (answer === 'no') { voter.votes = {}; voter.dirty = false; resortResults = null; }
-      say('dates-msg', answer === 'no' ? 'Vastus salvestatud. Kuurorte valima ei pea.' : 'Vastus salvestatud. Nüüd vali kuurordid.', 'good');
+      say('dates-msg', answer === 'no' ? 'Vastus salvestatud. Kuurorte hindama ei pea.' : 'Vastus salvestatud. Nüüd hinda kuurorte.', 'good');
       gotResults(r);
     }).catch(function () { voter.dates = prev; syncVotes(); say('dates-msg', 'Salvestamine ebaõnnestus. Proovi uuesti.', 'err'); });
   }
@@ -562,7 +580,7 @@
   function saveVotes() {
     $('save-btn').disabled = true; say('save-msg', 'Salvestan…');
     rpc('cast_votes', { p_email: voter.email, p_votes: voter.votes }).then(function (r) {
-      voter.dirty = false; resortResults = r.resort_results || null; say('save-msg', 'Hääled salvestatud.', 'good'); gotResults(r.dates);
+      voter.dirty = false; resortResults = r.resort_results || null; say('save-msg', 'Hinnangud salvestatud.', 'good'); gotResults(r.dates);
     }).catch(function (e) {
       say('save-msg', e.message === 'dates_first' ? 'Vasta enne kuupäevade küsimusele.' : 'Salvestamine ebaõnnestus. Proovi uuesti.', 'err'); syncVotes();
     });
@@ -615,21 +633,16 @@
     window.addEventListener('scroll', spy, { passive: true }); window.addEventListener('resize', spy); spy();
 
     // Voting
-    $('who-form').addEventListener('submit', function (e) { e.preventDefault(); checkEmail($('email').value); });
-    $('switch-btn').addEventListener('click', function () {
-      voter = { email: null, dates: null, votes: {}, dirty: false }; resortResults = null; remember(null);
-      $('email').readOnly = false; $('email').value = ''; $('check-btn').hidden = false; this.hidden = true;
-      say('who-msg', 'Sisesta e-post, millele kutse said.'); say('dates-msg', ''); say('save-msg', ''); syncVotes(); $('email').focus();
-    });
+    $('gate-form').addEventListener('submit', function (e) { e.preventDefault(); enter($('gate-email').value); });
     document.querySelectorAll('[data-dates]').forEach(function (b) { b.addEventListener('click', function () { if (voter.email) setDates(b.dataset.dates); }); });
     document.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-r]'); if (!b || b.disabled) return;
-      voter.votes[b.dataset.r] = b.dataset.v === '1'; voter.dirty = true; say('save-msg', ''); syncVotes();
+      voter.votes[b.dataset.r] = Number(b.dataset.v); voter.dirty = true; say('save-msg', ''); syncVotes();
     });
     $('save-btn').addEventListener('click', saveVotes);
 
     rpc('vote_results').then(gotResults).catch(function () { $('dates-tally').textContent = 'Tulemuste laadimine ebaõnnestus. Laadi leht uuesti.'; });
-    var saved = recall(); if (saved) { $('email').value = saved; checkEmail(saved, true); }
+    var saved = recall(); if (saved) { $('gate-email').value = saved; enter(saved, true); }
   });
 })();
 </script>

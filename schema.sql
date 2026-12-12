@@ -1,7 +1,7 @@
 -- Ski trip 2027 voting. Already applied to the Supabase project "ski-trip-project".
 -- Tables have RLS on and no policies: the page can only reach them through the three functions.
 -- Flow: a voter first answers whether 11-15 March fits (yes / maybe / no), saved on its own.
--- Only yes and maybe can vote on resorts; switching to no removes their resort votes.
+-- Only yes and maybe can rate resorts (1-5 each); switching to no removes their ratings.
 
 create table public.allowed_voters (
   email text primary key check (email = lower(btrim(email))),
@@ -13,7 +13,7 @@ create table public.allowed_voters (
 create table public.votes (
   email text not null references public.allowed_voters(email) on delete cascade on update cascade,
   resort_id text not null check (resort_id in ('jasna','kronplatz','trysil','cervinia')),
-  approve boolean not null,
+  score smallint not null check (score between 1 and 5),
   updated_at timestamptz not null default now(),
   primary key (email, resort_id)
 );
@@ -39,8 +39,8 @@ language sql stable security definer set search_path = '' as $$
     'voted',   (select count(distinct v.email) from public.votes v join public.allowed_voters a using (email)
                 where a.dates_answer in ('yes','maybe')),
     'resorts', coalesce((
-      select jsonb_object_agg(resort_id, yes)
-      from (select v.resort_id, count(*) filter (where v.approve) as yes
+      select jsonb_object_agg(resort_id, jsonb_build_object('avg', avg_score, 'sum', sum_score, 'n', n))
+      from (select v.resort_id, round(avg(v.score), 2) as avg_score, sum(v.score) as sum_score, count(*) as n
             from public.votes v join public.allowed_voters a using (email)
             where a.dates_answer in ('yes','maybe') group by v.resort_id) t), '{}'::jsonb)
   );
@@ -60,7 +60,7 @@ begin
   return jsonb_build_object(
     'allowed', true,
     'dates', d,
-    'votes', coalesce((select jsonb_object_agg(resort_id, approve)
+    'votes', coalesce((select jsonb_object_agg(resort_id, score)
                        from public.votes where email = v), '{}'::jsonb),
     'resort_results', case when d in ('yes','maybe') and n = 4 then public.resort_tally() else null end);
 end $$;
@@ -96,13 +96,13 @@ begin
     raise exception 'bad_votes' using errcode = 'P0001';
   end if;
   for k, val in select * from jsonb_each(p_votes) loop
-    if jsonb_typeof(val) <> 'boolean' then
+    if jsonb_typeof(val) <> 'number' or val::text !~ '^[1-5]$' then
       raise exception 'bad_votes' using errcode = 'P0001';
     end if;
-    insert into public.votes (email, resort_id, approve)
-    values (v, k, val::text::boolean)
+    insert into public.votes (email, resort_id, score)
+    values (v, k, (val::text)::smallint)
     on conflict (email, resort_id)
-    do update set approve = excluded.approve, updated_at = now();
+    do update set score = excluded.score, updated_at = now();
   end loop;
   select count(*) into n from public.votes where email = v;
   return jsonb_build_object(
