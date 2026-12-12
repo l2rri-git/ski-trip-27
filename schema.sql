@@ -7,7 +7,8 @@ create table public.allowed_voters (
   email text primary key check (email = lower(btrim(email))),
   name text,
   added_at timestamptz not null default now(),
-  dates_answer text check (dates_answer in ('yes','maybe','no'))  -- null = not answered yet
+  dates_answer text check (dates_answer in ('yes','maybe','no')),  -- null = not answered yet
+  alt_answer text check (alt_answer in ('first','second','no'))      -- Málaga 16-23 March; null = not answered
 );
 
 create table public.votes (
@@ -47,12 +48,24 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function public.resort_tally() from public, anon, authenticated;
 
--- A voter sees the resort tally only after saving all four of their own votes.
+-- Málaga alternative tally: internal helper, shown to a voter after they have answered it.
+create function public.alt_tally() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'first',  (select count(*) from public.allowed_voters where alt_answer = 'first'),
+    'second', (select count(*) from public.allowed_voters where alt_answer = 'second'),
+    'no',     (select count(*) from public.allowed_voters where alt_answer = 'no')
+  );
+$$;
+revoke execute on function public.alt_tally() from public, anon, authenticated;
+
+-- A voter sees the resort tally only after saving all four of their own votes,
+-- and the Málaga tally only after answering it.
 create function public.voter_status(p_email text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare v text := lower(btrim(p_email)); d text; found_row boolean; n int;
+declare v text := lower(btrim(p_email)); d text; a text; found_row boolean; n int;
 begin
-  select true, dates_answer into found_row, d from public.allowed_voters where email = v;
+  select true, dates_answer, alt_answer into found_row, d, a from public.allowed_voters where email = v;
   if found_row is not true then
     return jsonb_build_object('allowed', false);
   end if;
@@ -60,9 +73,25 @@ begin
   return jsonb_build_object(
     'allowed', true,
     'dates', d,
+    'alt', a,
     'votes', coalesce((select jsonb_object_agg(resort_id, score)
                        from public.votes where email = v), '{}'::jsonb),
-    'resort_results', case when d in ('yes','maybe') and n = 4 then public.resort_tally() else null end);
+    'resort_results', case when d in ('yes','maybe') and n = 4 then public.resort_tally() else null end,
+    'alt_results', case when a is not null then public.alt_tally() else null end);
+end $$;
+
+create function public.set_alt(p_email text, p_answer text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v text := lower(btrim(p_email));
+begin
+  if not exists (select 1 from public.allowed_voters where email = v) then
+    raise exception 'not_allowed' using errcode = 'P0001';
+  end if;
+  if p_answer is null or p_answer not in ('first','second','no') then
+    raise exception 'bad_answer' using errcode = 'P0001';
+  end if;
+  update public.allowed_voters set alt_answer = p_answer where email = v;
+  return public.alt_tally();
 end $$;
 
 create function public.set_dates(p_email text, p_answer text) returns jsonb
@@ -110,8 +139,8 @@ begin
     'resort_results', case when n = 4 then public.resort_tally() else null end);
 end $$;
 
-revoke execute on function public.vote_results(), public.voter_status(text), public.set_dates(text, text), public.cast_votes(text, jsonb) from public;
-grant execute on function public.vote_results(), public.voter_status(text), public.set_dates(text, text), public.cast_votes(text, jsonb) to anon, authenticated;
+revoke execute on function public.vote_results(), public.voter_status(text), public.set_dates(text, text), public.set_alt(text, text), public.cast_votes(text, jsonb) from public;
+grant execute on function public.vote_results(), public.voter_status(text), public.set_dates(text, text), public.set_alt(text, text), public.cast_votes(text, jsonb) to anon, authenticated;
 
 -- Add voters (lower-case emails):
 -- insert into public.allowed_voters (email, name) values ('someone@example.com', 'Someone');

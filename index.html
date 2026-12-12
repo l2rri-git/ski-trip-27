@@ -188,6 +188,16 @@
   .leg-pt.to { text-align: right; }
   .leg svg { width: 26px; height: 26px; color: var(--lift); }
   .leg-meta { grid-column: 2 / -1; font-size: .82rem; color: #b9c8d9; }
+  .alt-vote { grid-column: 1 / -1; border-top: 1px solid rgba(255,255,255,.18); padding-top: 20px; }
+  .alt-vote b { font-family: var(--display); font-weight: 800; font-size: 1.5rem; text-transform: uppercase; line-height: 1.1; }
+  .alt-opts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .alt-opts button { flex: 1 1 200px; max-width: 280px; padding: 13px 14px; border-radius: 4px; border: 2px solid rgba(255,255,255,.35); background: rgba(11,28,48,.6); color: #fff; font-weight: 700; font-size: 1rem; cursor: pointer; text-align: left; }
+  .alt-opts button:hover:not(:disabled) { border-color: #fff; }
+  .alt-opts button:disabled { opacity: .45; cursor: default; }
+  .alt-opts button[aria-pressed="true"][data-alt="first"] { background: var(--lift); border-color: var(--lift); color: var(--ink); }
+  .alt-opts button[aria-pressed="true"][data-alt="second"] { background: #fff; border-color: #fff; color: var(--ink); }
+  .alt-opts button[aria-pressed="true"][data-alt="no"] { background: var(--piste-red); border-color: var(--piste-red); }
+  .alt-foot { display: flex; flex-wrap: wrap; gap: 6px 24px; justify-content: space-between; margin-top: 10px; }
   .alt-src { font-size: .8rem !important; color: #9fb3c8 !important; }
 
   footer { border-top: 1px solid var(--line); padding: 22px 0 40px; color: var(--ink-soft); font-size: .88rem; }
@@ -334,6 +344,18 @@
         </div>
         <p class="alt-src">airBaltic lendab sellel liinil teisipäeval, neljapäeval ja laupäeval, nii et mõlemad kuupäevad langevad otselennu päevale. Ajad Google Flightsist 12.12.2026, enne broneerimist kontrolli üle.</p>
       </div>
+      <div class="alt-vote">
+        <b id="lbl-alt">Kuidas see reis sulle sobib?</b>
+        <div class="alt-opts" role="group" aria-labelledby="lbl-alt">
+          <button type="button" data-alt="first" aria-pressed="false">See on mu esimene valik</button>
+          <button type="button" data-alt="second" aria-pressed="false">See oleks mu teine valik</button>
+          <button type="button" data-alt="no" aria-pressed="false">Ma ei saa tulla</button>
+        </div>
+        <div class="alt-foot">
+          <span class="msg" id="alt-msg" role="status"></span>
+          <span class="msg" id="alt-tally"></span>
+        </div>
+      </div>
     </div>
   </aside>
 
@@ -426,7 +448,8 @@
 
   var MIN_SIZE = 5, MAX_SIZE = 13, VAN_SEATS = 8, LODGE_SLEEPS = 6;
   var state = { size: 6, gear: 'rent', sort: 'recommended', lunch: 35, dinner: 30, spa: 30 };
-  var voter = { email: null, dates: null, votes: {}, dirty: false };
+  var voter = { email: null, dates: null, alt: null, votes: {}, dirty: false };
+  var altResults = null;     // Málaga tally, only after this voter has answered it
   var results = null;        // dates tally, public
   var resortResults = null;  // resort tally, only after this voter has saved their votes
   var openIds = {};
@@ -567,6 +590,11 @@
       b.setAttribute('aria-pressed', String(voter.dates === b.dataset.dates));
     });
     $('alt-no').hidden = voter.dates !== 'no';
+    document.querySelectorAll('[data-alt]').forEach(function (b) {
+      b.disabled = !voter.email;
+      b.setAttribute('aria-pressed', String(voter.alt === b.dataset.alt));
+    });
+    $('alt-tally').textContent = altResults ? altResults.first + ' esimese valikuna, ' + altResults.second + ' teise valikuna, ' + altResults.no + ' ei saa tulla' : '';
     var lock = !voter.email || voter.dates === null ? 'Hindamiseks vasta kõigepealt, <a href="#kuupaevad">kas kuupäevad sobivad</a>.'
       : voter.dates === 'no' ? 'Märkisid, et kuupäevad ei sobi, seega kuurorte hindama ei pea. Vastust saad <a href="#kuupaevad">muuta</a>.' : '';
     $('vote-lock').innerHTML = lock; $('vote-lock').hidden = !lock;
@@ -611,8 +639,8 @@
     say('gate-msg', 'Kontrollin…');
     rpc('voter_status', { p_email: email }).then(function (s) {
       if (!s.allowed) { remember(null); say('gate-msg', 'Seda aadressi kutsutute nimekirjas ei ole. Kontrolli kirjapilti või palu korraldajal see lisada.', 'err'); return; }
-      voter = { email: email, dates: s.dates || null, votes: s.votes || {}, dirty: false };
-      resortResults = s.resort_results || null;
+      voter = { email: email, dates: s.dates || null, alt: s.alt || null, votes: s.votes || {}, dirty: false };
+      resortResults = s.resort_results || null; altResults = s.alt_results || null;
       remember(email);
       $('who-msg').textContent = 'Vastad kui ' + email + '.';
       document.body.classList.remove('locked');
@@ -634,6 +662,14 @@
         setTimeout(function () { $('alternatiiv').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' }); }, 600);
       }
     }).catch(function () { voter.dates = prev; syncVotes(); say('dates-msg', 'Salvestamine ebaõnnestus. Proovi uuesti.', 'err'); });
+  }
+
+  function setAlt(answer) {
+    var prev = voter.alt;
+    voter.alt = answer; syncVotes(); say('alt-msg', 'Salvestan…');
+    rpc('set_alt', { p_email: voter.email, p_answer: answer }).then(function (r) {
+      altResults = r; say('alt-msg', 'Vastus salvestatud.', 'good'); syncVotes();
+    }).catch(function () { voter.alt = prev; syncVotes(); say('alt-msg', 'Salvestamine ebaõnnestus. Proovi uuesti.', 'err'); });
   }
 
   function saveVotes() {
@@ -699,6 +735,7 @@
       voter.votes[b.dataset.r] = Number(b.dataset.v); voter.dirty = true; say('save-msg', ''); syncVotes();
     });
     $('save-btn').addEventListener('click', saveVotes);
+    document.querySelectorAll('[data-alt]').forEach(function (b) { b.addEventListener('click', function () { if (voter.email) setAlt(b.dataset.alt); }); });
 
     rpc('vote_results').then(gotResults).catch(function () { $('dates-tally').textContent = 'Tulemuste laadimine ebaõnnestus. Laadi leht uuesti.'; });
     // Opening the page with ?valju in the address forgets the remembered email (for testing the entry view)
