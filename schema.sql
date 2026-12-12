@@ -1,0 +1,102 @@
+-- Ski trip 2027 voting. Already applied to the Supabase project "ski-trip-project".
+-- Tables have RLS on and no policies: the page can only reach them through the three functions.
+-- Flow: a voter first answers whether 11-15 March fits (yes / maybe / no), saved on its own.
+-- Only yes and maybe can vote on resorts; switching to no removes their resort votes.
+
+create table public.allowed_voters (
+  email text primary key check (email = lower(btrim(email))),
+  name text,
+  added_at timestamptz not null default now(),
+  dates_answer text check (dates_answer in ('yes','maybe','no'))  -- null = not answered yet
+);
+
+create table public.votes (
+  email text not null references public.allowed_voters(email) on delete cascade on update cascade,
+  resort_id text not null check (resort_id in ('jasna','kronplatz','trysil','cervinia')),
+  approve boolean not null,
+  updated_at timestamptz not null default now(),
+  primary key (email, resort_id)
+);
+
+alter table public.allowed_voters enable row level security;
+alter table public.votes enable row level security;
+
+create function public.vote_results() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'eligible', (select count(*) from public.allowed_voters),
+    'yes',      (select count(*) from public.allowed_voters where dates_answer = 'yes'),
+    'maybe',    (select count(*) from public.allowed_voters where dates_answer = 'maybe'),
+    'no',       (select count(*) from public.allowed_voters where dates_answer = 'no'),
+    'voted',    (select count(distinct v.email) from public.votes v join public.allowed_voters a using (email)
+                 where a.dates_answer in ('yes','maybe')),
+    'resorts',  coalesce((
+      select jsonb_object_agg(resort_id, yes)
+      from (select v.resort_id, count(*) filter (where v.approve) as yes
+            from public.votes v join public.allowed_voters a using (email)
+            where a.dates_answer in ('yes','maybe') group by v.resort_id) t), '{}'::jsonb)
+  );
+$$;
+
+create function public.voter_status(p_email text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v text := lower(btrim(p_email)); d text; found_row boolean;
+begin
+  select true, dates_answer into found_row, d from public.allowed_voters where email = v;
+  if found_row is not true then
+    return jsonb_build_object('allowed', false);
+  end if;
+  return jsonb_build_object(
+    'allowed', true,
+    'dates', d,
+    'votes', coalesce((select jsonb_object_agg(resort_id, approve)
+                       from public.votes where email = v), '{}'::jsonb));
+end $$;
+
+create function public.set_dates(p_email text, p_answer text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v text := lower(btrim(p_email));
+begin
+  if not exists (select 1 from public.allowed_voters where email = v) then
+    raise exception 'not_allowed' using errcode = 'P0001';
+  end if;
+  if p_answer is null or p_answer not in ('yes','maybe','no') then
+    raise exception 'bad_answer' using errcode = 'P0001';
+  end if;
+  update public.allowed_voters set dates_answer = p_answer where email = v;
+  if p_answer = 'no' then
+    delete from public.votes where email = v;   -- can't come: no resort vote
+  end if;
+  return public.vote_results();
+end $$;
+
+create function public.cast_votes(p_email text, p_votes jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v text := lower(btrim(p_email)); k text; val jsonb;
+begin
+  if not exists (select 1 from public.allowed_voters where email = v) then
+    raise exception 'not_allowed' using errcode = 'P0001';
+  end if;
+  if not exists (select 1 from public.allowed_voters where email = v and dates_answer in ('yes','maybe')) then
+    raise exception 'dates_first' using errcode = 'P0001';
+  end if;
+  if jsonb_typeof(p_votes) is distinct from 'object' then
+    raise exception 'bad_votes' using errcode = 'P0001';
+  end if;
+  for k, val in select * from jsonb_each(p_votes) loop
+    if jsonb_typeof(val) <> 'boolean' then
+      raise exception 'bad_votes' using errcode = 'P0001';
+    end if;
+    insert into public.votes (email, resort_id, approve)
+    values (v, k, val::text::boolean)
+    on conflict (email, resort_id)
+    do update set approve = excluded.approve, updated_at = now();
+  end loop;
+  return public.vote_results();
+end $$;
+
+revoke execute on function public.vote_results(), public.voter_status(text), public.set_dates(text, text), public.cast_votes(text, jsonb) from public;
+grant execute on function public.vote_results(), public.voter_status(text), public.set_dates(text, text), public.cast_votes(text, jsonb) to anon, authenticated;
+
+-- Add voters (lower-case emails):
+-- insert into public.allowed_voters (email, name) values ('someone@example.com', 'Someone');
