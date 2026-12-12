@@ -245,7 +245,7 @@
   </div>
 </div>
 
-<nav class="quick" id="quick" aria-label="Kuurordid"></nav>
+<nav class="quick off" id="quick" aria-label="Kuurordid"></nav>
 
 <main class="wrap">
   <section id="kuurordid" aria-labelledby="h-resorts">
@@ -602,8 +602,9 @@
 
     // Quick menu highlight
     function spy() {
-      var mid = window.innerHeight * 0.4, cur = null, sec = $('kuurordid').getBoundingClientRect();
-      $('quick').classList.toggle('off', !(sec.top < window.innerHeight * 0.7 && sec.bottom > window.innerHeight * 0.3));
+      var mid = window.innerHeight * 0.4, cur = null;
+      // show the shortcuts only once the settings bar has stuck to the top
+      $('quick').classList.toggle('off', document.querySelector('.controls').getBoundingClientRect().top > 0.5);
       RESORTS.forEach(function (r) { var b = $(r.id).getBoundingClientRect(); if (b.top <= mid && b.bottom > mid) cur = r.id; });
       document.querySelectorAll('[data-q]').forEach(function (a) { a.classList.toggle('on', a.dataset.q === cur); });
     }
