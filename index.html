@@ -26,12 +26,12 @@
   [hidden] { display: none !important; }
 
   /* Hero */
-  .hero { position: relative; color: #fff; background: var(--night) center 35% / cover no-repeat; min-height: min(78vh, 680px); display: flex; align-items: flex-end; }
-  .hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,28,48,.15) 0%, rgba(11,28,48,.35) 45%, rgba(11,28,48,.92) 100%); }
-  .hero .wrap { position: relative; width: 100%; padding-top: 120px; padding-bottom: 44px; }
+  .hero { position: relative; color: #fff; background: var(--night) url(hero.jpg) center bottom / cover no-repeat; min-height: min(84vh, 760px); display: flex; align-items: flex-start; }
+  .hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,28,48,.6) 0%, rgba(11,28,48,.42) 42%, rgba(11,28,48,0) 70%); }
+  .hero .wrap { position: relative; width: 100%; padding-top: clamp(28px, 6vh, 64px); padding-bottom: 44px; }
   h1 { font-size: clamp(3rem, 9.5vw, 7.4rem); letter-spacing: -0.01em; text-shadow: 0 2px 24px rgba(0,0,0,.35); }
   h1 span { display: block; }
-  .hero p { font-size: clamp(1.05rem, 2vw, 1.3rem); max-width: 34em; margin-top: 16px; color: #e6eef6; }
+  .hero p { font-size: clamp(1.05rem, 2vw, 1.3rem); max-width: 30em; margin-top: 14px; color: #fff; font-weight: 500; text-shadow: 0 1px 10px rgba(11,28,48,.95), 0 0 2px rgba(11,28,48,.8); }
 
   /* Dates question */
   .dates { background: var(--night); color: #fff; padding: 36px 0 40px; }
@@ -80,7 +80,8 @@
   .m-trysil { background: var(--piste-black); } .m-cervinia { background: var(--lift); color: var(--ink); }
 
   /* Quick menu, right edge */
-  .quick { position: fixed; right: 14px; top: 50%; transform: translateY(-50%); z-index: 15; display: flex; flex-direction: column; gap: 10px; }
+  .quick { position: fixed; right: 14px; top: 50%; transform: translateY(-50%); z-index: 15; display: flex; flex-direction: column; gap: 10px; transition: opacity .2s; }
+  .quick.off { opacity: 0; pointer-events: none; }
   .quick a { position: relative; display: block; text-decoration: none; font-size: 1.15rem; opacity: .55; transition: opacity .15s, transform .15s; }
   .quick a .marker { box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(14,34,56,.3); }
   .quick a:hover, .quick a:focus-visible, .quick a.on { opacity: 1; }
@@ -293,7 +294,6 @@
   var SUPABASE_URL = 'https://aiujrzkkrpfrsdfgzpei.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_WdepPjP_QoTVVffCBRs0QA_RsxIaPLq';
   function photo(id, w, extra) { return 'https://images.unsplash.com/' + id + '?auto=format&fit=crop&q=70&w=' + w + (extra || ''); }
-  var HERO = { id: 'photo-1730128270068-2fa777dc20a8', by: 'Dina Badamshina', url: 'https://unsplash.com/@dinaamazing' };
 
   // van: [tavaline buss, suurem buss suusakottidega], hind bussi kohta edasi-tagasi. coach: hind inimese kohta.
   var RESORTS = [
@@ -567,8 +567,7 @@
   function renderPrices() { renderControls(); renderResorts(); renderCompare(); renderBallot(); }
 
   document.addEventListener('DOMContentLoaded', function () {
-    $('hero').style.backgroundImage = 'url(' + photo(HERO.id, 2000) + ')';
-    $('credits').innerHTML = 'Fotod: ' + [HERO].concat(RESORTS.map(function (r) { return r.photo; })).map(function (p) {
+    $('credits').innerHTML = 'Kuurortide fotod: ' + RESORTS.map(function (r) { return r.photo; }).map(function (p) {
       return '<a href="' + p.url + '" target="_blank" rel="noopener">' + p.by + '</a>';
     }).join(', ') + ' / <a href="https://unsplash.com/" target="_blank" rel="noopener">Unsplash</a>';
     renderQuick(); renderPrices();
@@ -603,7 +602,8 @@
 
     // Quick menu highlight
     function spy() {
-      var mid = window.innerHeight * 0.4, cur = null;
+      var mid = window.innerHeight * 0.4, cur = null, sec = $('kuurordid').getBoundingClientRect();
+      $('quick').classList.toggle('off', !(sec.top < window.innerHeight * 0.7 && sec.bottom > window.innerHeight * 0.3));
       RESORTS.forEach(function (r) { var b = $(r.id).getBoundingClientRect(); if (b.top <= mid && b.bottom > mid) cur = r.id; });
       document.querySelectorAll('[data-q]').forEach(function (a) { a.classList.toggle('on', a.dataset.q === cur); });
     }
