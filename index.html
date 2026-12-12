@@ -356,7 +356,8 @@
   var MIN_SIZE = 5, MAX_SIZE = 13, VAN_SEATS = 8, LODGE_SLEEPS = 6;
   var state = { size: 6, gear: 'rent', sort: 'recommended', lunch: 35, dinner: 30, spa: 30 };
   var voter = { email: null, dates: null, votes: {}, dirty: false };
-  var results = null;
+  var results = null;        // dates tally, public
+  var resortResults = null;  // resort tally, only after this voter has saved their votes
   var openIds = {};
   var mobile = window.matchMedia('(max-width: 820px)');
 
@@ -504,14 +505,16 @@
         : answered === 4 ? 'Sinu hääled on salvestatud.' : 'Valik läheb kirja lehe lõpus olevasse hääletusse.';
     });
     $('save-btn').disabled = !(ok && answered === 4 && voter.dirty);
+    var show = !!(resortResults && results);
+    var max = show ? Math.max(1, results.yes + results.maybe) : 1;
+    RESORTS.forEach(function (r) {
+      var y = show ? (resortResults.resorts[r.id] || 0) : 0, bar = document.querySelector('[data-bar="' + r.id + '"]'), n = document.querySelector('[data-n="' + r.id + '"]');
+      if (bar) bar.style.width = (y / max * 100) + '%';
+      if (n) n.textContent = show ? y + ' jah' : '';
+    });
+    document.querySelectorAll('.tally').forEach(function (t) { t.hidden = !show; });
+    $('turnout').textContent = show ? 'Hääletanud ' + resortResults.voted + ' / ' + (results.yes + results.maybe) : 'Tulemusi näed pärast oma häälte salvestamist.';
     if (results) {
-      var max = Math.max(1, results.yes + results.maybe);
-      RESORTS.forEach(function (r) {
-        var y = results.resorts[r.id] || 0, bar = document.querySelector('[data-bar="' + r.id + '"]'), n = document.querySelector('[data-n="' + r.id + '"]');
-        if (bar) bar.style.width = (y / max * 100) + '%';
-        if (n) n.textContent = y + ' jah';
-      });
-      $('turnout').textContent = 'Hääletanud ' + results.voted + ' / ' + (results.yes + results.maybe);
       $('dates-tally').textContent = results.yes + ' jah, ' + results.maybe + ' võib-olla, ' + results.no + ' ei, ' +
         (results.eligible - results.yes - results.maybe - results.no) + ' vastamata';
     }
@@ -537,6 +540,7 @@
     rpc('voter_status', { p_email: email }).then(function (s) {
       if (!s.allowed) { remember(null); say('who-msg', 'Seda aadressi kutsutute nimekirjas ei ole. Kontrolli kirjapilti või palu korraldajal see lisada.', 'err'); return; }
       voter = { email: email, dates: s.dates || null, votes: s.votes || {}, dirty: false };
+      resortResults = s.resort_results || null;
       remember(email);
       $('email').value = email; $('email').readOnly = true; $('check-btn').hidden = true; $('switch-btn').hidden = false;
       say('who-msg', voter.dates ? 'Vastad kui ' + email + '. Sinu senine vastus on märgitud.' : 'Vastad kui ' + email + '. Vali vastus.', 'good');
@@ -549,7 +553,7 @@
     var prev = voter.dates;
     voter.dates = answer; syncVotes(); say('dates-msg', 'Salvestan…');
     rpc('set_dates', { p_email: voter.email, p_answer: answer }).then(function (r) {
-      if (answer === 'no') { voter.votes = {}; voter.dirty = false; }
+      if (answer === 'no') { voter.votes = {}; voter.dirty = false; resortResults = null; }
       say('dates-msg', answer === 'no' ? 'Vastus salvestatud. Kuurorte valima ei pea.' : 'Vastus salvestatud. Nüüd vali kuurordid.', 'good');
       gotResults(r);
     }).catch(function () { voter.dates = prev; syncVotes(); say('dates-msg', 'Salvestamine ebaõnnestus. Proovi uuesti.', 'err'); });
@@ -558,7 +562,7 @@
   function saveVotes() {
     $('save-btn').disabled = true; say('save-msg', 'Salvestan…');
     rpc('cast_votes', { p_email: voter.email, p_votes: voter.votes }).then(function (r) {
-      voter.dirty = false; say('save-msg', 'Hääled salvestatud.', 'good'); gotResults(r);
+      voter.dirty = false; resortResults = r.resort_results || null; say('save-msg', 'Hääled salvestatud.', 'good'); gotResults(r.dates);
     }).catch(function (e) {
       say('save-msg', e.message === 'dates_first' ? 'Vasta enne kuupäevade küsimusele.' : 'Salvestamine ebaõnnestus. Proovi uuesti.', 'err'); syncVotes();
     });
@@ -613,7 +617,7 @@
     // Voting
     $('who-form').addEventListener('submit', function (e) { e.preventDefault(); checkEmail($('email').value); });
     $('switch-btn').addEventListener('click', function () {
-      voter = { email: null, dates: null, votes: {}, dirty: false }; remember(null);
+      voter = { email: null, dates: null, votes: {}, dirty: false }; resortResults = null; remember(null);
       $('email').readOnly = false; $('email').value = ''; $('check-btn').hidden = false; this.hidden = true;
       say('who-msg', 'Sisesta e-post, millele kutse said.'); say('dates-msg', ''); say('save-msg', ''); syncVotes(); $('email').focus();
     });

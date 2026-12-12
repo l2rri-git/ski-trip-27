@@ -21,36 +21,48 @@ create table public.votes (
 alter table public.allowed_voters enable row level security;
 alter table public.votes enable row level security;
 
+-- Public tally: dates only.
 create function public.vote_results() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'eligible', (select count(*) from public.allowed_voters),
     'yes',      (select count(*) from public.allowed_voters where dates_answer = 'yes'),
     'maybe',    (select count(*) from public.allowed_voters where dates_answer = 'maybe'),
-    'no',       (select count(*) from public.allowed_voters where dates_answer = 'no'),
-    'voted',    (select count(distinct v.email) from public.votes v join public.allowed_voters a using (email)
-                 where a.dates_answer in ('yes','maybe')),
-    'resorts',  coalesce((
+    'no',       (select count(*) from public.allowed_voters where dates_answer = 'no')
+  );
+$$;
+
+-- Resort tally: internal helper, not callable from the page.
+create function public.resort_tally() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'voted',   (select count(distinct v.email) from public.votes v join public.allowed_voters a using (email)
+                where a.dates_answer in ('yes','maybe')),
+    'resorts', coalesce((
       select jsonb_object_agg(resort_id, yes)
       from (select v.resort_id, count(*) filter (where v.approve) as yes
             from public.votes v join public.allowed_voters a using (email)
             where a.dates_answer in ('yes','maybe') group by v.resort_id) t), '{}'::jsonb)
   );
 $$;
+revoke execute on function public.resort_tally() from public, anon, authenticated;
 
+-- A voter sees the resort tally only after saving all four of their own votes.
 create function public.voter_status(p_email text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare v text := lower(btrim(p_email)); d text; found_row boolean;
+declare v text := lower(btrim(p_email)); d text; found_row boolean; n int;
 begin
   select true, dates_answer into found_row, d from public.allowed_voters where email = v;
   if found_row is not true then
     return jsonb_build_object('allowed', false);
   end if;
+  select count(*) into n from public.votes where email = v;
   return jsonb_build_object(
     'allowed', true,
     'dates', d,
     'votes', coalesce((select jsonb_object_agg(resort_id, approve)
-                       from public.votes where email = v), '{}'::jsonb));
+                       from public.votes where email = v), '{}'::jsonb),
+    'resort_results', case when d in ('yes','maybe') and n = 4 then public.resort_tally() else null end);
 end $$;
 
 create function public.set_dates(p_email text, p_answer text) returns jsonb
@@ -72,7 +84,7 @@ end $$;
 
 create function public.cast_votes(p_email text, p_votes jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare v text := lower(btrim(p_email)); k text; val jsonb;
+declare v text := lower(btrim(p_email)); k text; val jsonb; n int;
 begin
   if not exists (select 1 from public.allowed_voters where email = v) then
     raise exception 'not_allowed' using errcode = 'P0001';
@@ -92,7 +104,10 @@ begin
     on conflict (email, resort_id)
     do update set approve = excluded.approve, updated_at = now();
   end loop;
-  return public.vote_results();
+  select count(*) into n from public.votes where email = v;
+  return jsonb_build_object(
+    'dates', public.vote_results(),
+    'resort_results', case when n = 4 then public.resort_tally() else null end);
 end $$;
 
 revoke execute on function public.vote_results(), public.voter_status(text), public.set_dates(text, text), public.cast_votes(text, jsonb) from public;
